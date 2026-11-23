@@ -3224,7 +3224,16 @@ q('#note-toggle').addEventListener('click', () => {
   showNoteField(show);
   if (show) q('#input-note').focus();
 });
-q('#input-title').addEventListener('keydown', e=>{ if(e.key==='Enter') submitCard(); if(e.key==='Escape') closeModal(); });
+// Enter saves and closes. Shift+Enter saves a NEW card and straight away opens another one (chained creation).
+// preventDefault: closing the dialog moves focus back to the + button, and the pending Enter would otherwise "click" it.
+q('#input-title').addEventListener('keydown', e=>{
+  if (e.key==='Enter') {
+    e.preventDefault(); e.stopPropagation();
+    const creating = !editingCardId;
+    if (submitCard() && e.shiftKey && creating) openModal();
+  }
+  if (e.key==='Escape') closeModal();
+});
 
 let editingCardId = null;   // set while the card modal is editing an existing card
 
@@ -3315,11 +3324,12 @@ function updateCard(id, { title, owner, dueDate, note, status, effort = '', impa
 
 function submitCard() {
   const title=q('#input-title').value.trim();
-  if (!title) { shakeEl(q('#input-title')); return; }
+  if (!title) { shakeEl(q('#input-title')); return false; }
   const note = q('#input-note').value;
   if (editingCardId) updateCard(editingCardId, { title, owner: q('#input-owner').value, dueDate: q('#input-date').value, note, status: selectedColumn, effort: selectedEffort, impact: selectedImpact });
   else createCard(title, q('#input-owner').value, q('#input-date').value, selectedColumn, note, selectedEffort, selectedImpact);
   closeModal();
+  return true;
 }
 function shakeEl(el) { el.style.animation='none'; requestAnimationFrame(()=>{ el.style.animation='delete-shake .35s ease'; }); }
 
