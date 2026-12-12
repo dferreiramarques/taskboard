@@ -1506,3 +1506,46 @@ body.matrix-view .matrix-btn, body.matrix-view.done-expanded .matrix-btn { botto
   .card__owner, .card__date, .card__owner-compact { font-size: calc(.6875rem * var(--tb-card-k)); }
   .card__title-compact { font-size: calc(.75rem * var(--tb-card-k)); }
 }
+
+/* ─── MONCO MODE (?projecto=<uuid>) — project strip, banner, increment dialog ───
+   Only layout here; every colour comes from the kit tokens, so light/dark only swap colours. */
+body.monco .topbar__brand { display: none; }   /* the app bar's Taskboards tab is the brand */
+.monco-strip {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 8px 16px; padding: 8px 24px; flex-shrink: 0;
+  background: var(--f-bg1); border-bottom: 1px solid var(--f-stroke2);
+}
+.monco-strip[hidden] { display: none; }
+.monco-strip__left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.monco-strip__proj { font-weight: 600; color: var(--f-fg1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.monco-strip__inc { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-width: 0; font-size: .8125rem; color: var(--f-fg2); }
+.monco-strip__goal { color: var(--f-fg1); overflow-wrap: anywhere; }
+.monco-strip__dates { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: .75rem; color: var(--f-fg3); white-space: nowrap; }
+.monco-strip__feat { color: var(--f-fg2); overflow-wrap: anywhere; }
+.monco-strip__feat--lost { color: var(--f-danger); }
+.monco-strip__edit {
+  font: inherit; font-size: .75rem; font-weight: 600; padding: 4px 10px; border-radius: var(--f-r4);
+  border: 1px solid var(--f-stroke1); background: transparent; color: var(--f-fg1); cursor: pointer;
+  transition: background-color var(--f-fast) var(--f-ease);
+}
+.monco-strip__edit:hover { background: var(--f-bg3); }
+.monco-banner {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px;
+  padding: 10px 24px; flex-shrink: 0; font-size: .8125rem;
+  background: var(--f-danger-bg); color: var(--f-fg1); border-bottom: 1px solid var(--f-stroke2);
+}
+.monco-banner[hidden] { display: none; }
+.monco-banner p { margin: 0; overflow-wrap: anywhere; }
+.monco-banner__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.monco-banner__btn {
+  font: inherit; font-size: .75rem; font-weight: 600; padding: 5px 12px; border-radius: var(--f-r4);
+  border: 1px solid var(--f-stroke1); background: var(--f-bg1); color: var(--f-fg1); cursor: pointer;
+}
+.monco-banner__btn--primary { background: var(--f-brand); border-color: var(--f-brand); color: var(--f-bg1); }
+.modal__row[hidden] { display: none; }
+.modal__hint { margin: 0; font-size: .75rem; color: var(--f-fg3); }
+.modal__err { margin: 0; min-height: 1em; font-size: .75rem; color: var(--f-danger); }
+.auth-gate__link[hidden], .login-btn[hidden] { display: none; }
+@media (max-width: 700px) {
+  .monco-strip, .monco-banner { padding-left: 12px; padding-right: 12px; }
+}

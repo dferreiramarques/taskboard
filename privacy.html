@@ -37,7 +37,7 @@
 
     <main class="wrap doc">
         <h1>Privacy policy</h1>
-        <p class="doc__date">Last updated 4 November 2026</p>
+        <p class="doc__date">Last updated 12 December 2026</p>
         <p>Taskboards (<a href="https://taskboards.monco.io">taskboards.monco.io</a>) is a Kanban board app. This page explains what happens to your data.</p>
 
         <h2>What we do not do</h2>
@@ -57,6 +57,7 @@
             <li><strong>Sign-in:</strong> to keep you signed in for months without asking Google again, a small session server (<code>auth.monco.io</code>) keeps a Google refresh token in an encrypted cookie in your browser. The server itself does not store it and never sees your boards. Signing out revokes the token and removes the cookie.</li>
             <li><strong>Shared boards:</strong> a visitor who opens a shared link downloads the encrypted copy directly from Google Drive and decrypts it in their own browser with the passphrase. Our servers are not involved.</li>
             <li><strong>Anonymous sign-in counter:</strong> to know roughly how many people use Taskboards, the app records that <em>some</em> account signed in. Your Google account id is turned into an irreversible hash in your browser before it is sent, so we and our database provider (Supabase) only ever see that hash, never your email or name.</li>
+            <li><strong>monco projects (only for @monco.io accounts):</strong> when Taskboards is opened from the Casca (<code>nimble.monco.io</code>) on a monco project (<code>app.html?projecto=…</code>), that project's boards are not stored in Google Drive but in the monco project database (Supabase), where only the members of the project can read them and only its editors can change them. No Google sign-in is used in that mode. Your own boards, outside monco projects, are never sent there.</li>
             <li><strong>Waitlist and demo requests:</strong> if you fill in the form on the home page, the details you type (email, and optionally name, company, team size and message) are sent to the form service Formspree. We use them only to reply to you.</li>
             <li><strong>Logs and hosting:</strong> the site is served from GitHub Pages and the session server runs at a hosting provider; both may keep standard request logs, such as IP addresses, for security and operation. The pages load fonts from Google Fonts, which sees your IP address when it does.</li>
         </ul>

@@ -47,6 +47,14 @@ window.TASKBOARDS_CONFIG = {
   // hide the waitlist form. Submissions are tagged "Taskboards: waitlist / demo request".
   WAITLIST_URL: 'https://formspree.io/f/xoejrvnj',
 
+  // ─── monco projects (optional) ────────────────────────────────────────────
+  // /app?projecto=<uuid> opens a monco project's boards; the Casca (nimble.monco.io) hands over the session.
+  // The URL and the publishable key are not secrets; the service role never goes here.
+  // On localhost: the fake Supabase and the local Casca (nimble/app: dev/supabase-falso.js 54399, Casca on 5182).
+  MONCO: ['localhost', '127.0.0.1'].includes(location.hostname)
+    ? { supabaseUrl: 'http://127.0.0.1:54399', supabaseKey: 'falsa', cascaUrl: 'http://127.0.0.1:5182' }
+    : { supabaseUrl: 'https://lnvnfksaoirhpgdmxdpn.supabase.co', supabaseKey: 'sb_publishable_-tfgDWqIqOv2q9aQKmRZGA_jRgpoM_Q', cascaUrl: 'https://nimble.monco.io' },
+
   // ─── Anonymous unique-sign-in counter (optional) ──────────────────────────
   // Not a secret — this key can only insert/update a one-way hash of the
   // signed-in user's Google id (see users_seen table RLS policies). It can

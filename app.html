@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="./nimble/tokens.css" />
   <link rel="stylesheet" href="./nimble/components.layered.css" />
   <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./monco-barra.css" />
   <script src="./config.js"></script>
   <!-- Force SW update if stale -->
   <script>
@@ -118,6 +119,16 @@
       </div>
     </div>
   </header>
+
+  <!-- ── MONCO PROJECT (only with ?projecto=<uuid>): app bar · project · increment of the current board ── -->
+  <div class="monco-strip" id="monco-strip" hidden>
+    <div class="monco-strip__left">
+      <div id="mb"></div>
+      <span class="monco-strip__proj" id="monco-nome"></span>
+    </div>
+    <div class="monco-strip__inc" id="monco-inc"></div>
+  </div>
+  <div class="monco-banner" id="monco-aviso" role="alert" hidden></div>
 
   <!-- ── OWNER FILTER CHIPS ── -->
   <div class="owner-filter-bar" id="owner-filter-bar">
@@ -306,6 +317,49 @@
     </div>
   </div>
 
+  <!-- ── INCREMENT MODAL (monco mode) ── -->
+  <div id="inc-overlay" class="modal-overlay" data-dialog-overlay hidden>
+    <div class="modal" id="inc-modal" data-dialog-panel aria-labelledby="inc-title">
+      <div class="modal__header">
+        <span class="modal__title" id="inc-title">BOARD TYPE</span>
+        <button class="modal__close" data-dialog-close aria-label="Close">✕</button>
+      </div>
+      <div class="modal__body">
+        <div class="modal__field">
+          <label class="modal__label">TYPE</label>
+          <div class="modal__toggle" id="inc-tipo">
+            <button type="button" class="modal__toggle-btn" data-tipo="incremento">INCREMENT</button>
+            <button type="button" class="modal__toggle-btn" data-tipo="idear">IDEATION</button>
+            <button type="button" class="modal__toggle-btn" data-tipo="livre">FREE</button>
+          </div>
+          <p class="modal__hint" id="inc-tipo-hint"></p>
+        </div>
+        <div class="modal__field" data-so-inc>
+          <label class="modal__label" for="inc-objectivo">GOAL *</label>
+          <input class="modal__input" id="inc-objectivo" type="text" maxlength="300" placeholder="What this increment must achieve…" autocomplete="off" />
+        </div>
+        <div class="modal__row" data-so-inc>
+          <div class="modal__field">
+            <label class="modal__label" for="inc-inicio">START</label>
+            <input class="modal__input modal__input--date" id="inc-inicio" type="date" />
+          </div>
+          <div class="modal__field">
+            <label class="modal__label" for="inc-fim">END</label>
+            <input class="modal__input modal__input--date" id="inc-fim" type="date" />
+          </div>
+        </div>
+        <div class="modal__field" data-so-inc>
+          <label class="modal__label" for="inc-feature">ROADMAP FEATURE</label>
+          <select class="modal__input" id="inc-feature"></select>
+        </div>
+        <p class="modal__err" id="inc-erro" aria-live="assertive"></p>
+      </div>
+      <div class="modal__footer">
+        <button class="modal__submit" id="inc-submit">SAVE →</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ── HELP MODAL ── -->
   <div id="help-overlay" class="modal-overlay" data-dialog-overlay hidden>
     <div class="modal modal--help" id="help-modal" data-dialog-panel>
@@ -378,6 +432,9 @@
 
   <script src="./nimble/behaviors.js"></script>
   <script src="./share-core.js"></script>
+  <script src="./supa.js"></script>
+  <script src="./monco-barra.js"></script>
+  <script src="./monco.js"></script>
   <script src="./app.js"></script>
 
 </body>

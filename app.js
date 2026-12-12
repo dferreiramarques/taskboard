@@ -1,7 +1,7 @@
 'use strict';
 
 // ─── VERSION ─────────────────────────────────────────────────────────────────
-const APP_VERSION = '3.5.0'; // team boards: invite by email (editor / viewer), card-level merge over Drive files, behind TEAMS_ENABLED
+const APP_VERSION = '3.6.0'; // monco mode: ?projecto=<uuid> opens a monco project's boards (Supabase slice), increments
 console.log('%c TaskBoards v' + APP_VERSION + ' loaded', 'background:#ffa300;color:#000;padding:2px 8px;border-radius:4px;font-weight:bold');
 
 // ─── CONFIG & CONSTANTS ───────────────────────────────────────────────────────
@@ -77,6 +77,16 @@ let tokenClient    = null;
 // ─── UTILS ───────────────────────────────────────────────────────────────────
 const q    = sel => document.querySelector(sel);
 const uid  = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+// ─── MONCO MODE ───────────────────────────────────────────────────────────────
+// With ?projecto=<uuid> the boards live in that monco project (the `taskboards` slice in Supabase), not in
+// Google Drive nor in localStorage: no Google sign-in, no Drive, no sharing or team boards. The session comes
+// from the Casca (an access token in the #hash). See monco.js and nimble-suite/docs/esquema-projecto.md §3.3.
+const MONCO_PROJECTO = new URLSearchParams(location.search).get('projecto');
+let monco = null;      // { supa, store, id, casca, nome, soLeitura, armazem } in monco mode
+const newId = prefix => (monco ? prefix : '') + uid();   // project ids carry a type prefix (inc_, crt_)
+// Board-level edits (add, delete, rename, colour, reorder) are blocked for read-only project members
+function boardsLocked() { if (!monco?.soLeitura) return false; requireEdit(); return true; }
 const esc  = s  => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const vis  = (sel, show) => { const e = q(sel); if (e) e.style.display = show ? '' : 'none'; };
 const fmtDate   = ds => { if (!ds) return ''; const [y,m,d]=ds.split('-'); return `${d}/${m}/${y}`; };
@@ -96,7 +106,7 @@ function currentBoard() { return boards.find(b => b.id === currentBoardId) || bo
 function currentCards() { return currentBoard()?.cards || []; }
 
 function defaultBoard() {
-  return { id: uid(), name: 'Board 1', cards: [], createdAt: Date.now() };
+  return { id: newId('inc_'), name: 'Board 1', cards: [], createdAt: Date.now() };
 }
 
 // ─── LOCAL STORAGE ────────────────────────────────────────────────────────────
@@ -995,6 +1005,7 @@ q('#user-pill-btn').addEventListener('click', () => {
 });
 
 async function handleLogout() {
+  if (monco) { location.href = moncoUrlCasca(); return; }   // the session belongs to the Casca
   // Don't drop edits that haven't reached Drive without saying so
   clearTimeout(saveTimer);
   const unsynced = () => isDirty() || lsGet(LS_DIRTY) === '1';
@@ -1064,7 +1075,7 @@ function cleanBoards(raw) {
     const name = typeof b.name === 'string' && b.name.trim() ? b.name.trim() : `Board ${i + 1}`;
     const board = { id, name, cards, createdAt: Number(b.createdAt) || Date.now() };
     if (HEX_COLOR.test(b.color)) board.color = b.color;
-    return board;
+    return TBMonco.camposBoard(b, board);   // tipo, feature, objectivo, inicio, fim (monco links)
   });
 }
 
@@ -1836,10 +1847,10 @@ let teamSyncing = false, teamQueued = false, teamTimer = null;
 let teamMembers = null;                 // null = loading, [] = none (owner's share dialog)
 let inviteOpen  = false;
 
-function canEdit(board = currentBoard()) { return !board?.team || board.team.role !== 'viewer'; }
+function canEdit(board = currentBoard()) { if (monco?.soLeitura) return false; return !board?.team || board.team.role !== 'viewer'; }
 function requireEdit(board = currentBoard()) {
   if (canEdit(board)) return true;
-  showToast('View only — you’re a viewer of this team board', 'info');
+  showToast(monco ? 'View only — you can’t edit this project’s boards' : 'View only — you’re a viewer of this team board', 'info');
   return false;
 }
 function tombstone(board, ids) {
@@ -2273,6 +2284,7 @@ async function onTeamAction(act, board, el) {
 
 // ─── CHANGE HANDLER ───────────────────────────────────────────────────────────
 function onDataChanged() {
+  if (monco) { moncoChanged(); return; }   // the project slice, never localStorage or Drive
   saveToLocal();
   markDirty();
   if (driveReady) { scheduleDriveSave(); scheduleTeamSync(); }
@@ -2280,8 +2292,9 @@ function onDataChanged() {
 
 // ─── BOARD CRUD ───────────────────────────────────────────────────────────────
 function addBoard() {
+  if (boardsLocked()) return;
   const idx = boards.length + 1;
-  const b = { id: uid(), name: `Board ${idx}`, cards: [], createdAt: Date.now() };
+  const b = { id: newId('inc_'), name: `Board ${idx}`, cards: [], createdAt: Date.now() };
   boards.push(b);
   currentBoardId = b.id;
   // Go to last tab page to show new board
@@ -2293,6 +2306,7 @@ function addBoard() {
 }
 
 function deleteBoard(id) {
+  if (boardsLocked()) return;
   if (boards.length <= 1) return;
   const gone = boards.find(b => b.id === id);
   if (gone?.share?.fileId) queueRevoke(gone.share.fileId);   // its public copy goes with it
@@ -2320,6 +2334,7 @@ function switchBoard(id) {
 }
 
 function renameBoard(id, name) {
+  if (boardsLocked()) return;
   const b = boards.find(b => b.id === id);
   if (b) { b.name = name.trim() || b.name; onDataChanged(); }
 }
@@ -2329,7 +2344,7 @@ function createCard(title, owner, dueDate, status, note = '', effort = '', impac
   if (!requireEdit()) return;
   const zoneCards = currentBoard().cards.filter(c => c.status === status);
   const maxOrder  = zoneCards.reduce((m, c) => Math.max(m, c.sortOrder ?? c.createdAt), -1);
-  const card = { id: uid(), title: title.trim(), owner: owner.trim(), dueDate, status, createdAt: Date.now(), updatedAt: Date.now(), sortOrder: maxOrder + 1 };
+  const card = { id: newId('crt_'), title: title.trim(), owner: owner.trim(), dueDate, status, createdAt: Date.now(), updatedAt: Date.now(), sortOrder: maxOrder + 1 };
   if (note.trim()) card.note = note.trim();
   if (effort) card.effort = effort;
   if (impact) card.impact = impact;
@@ -2504,9 +2519,9 @@ function renderTabs() {
     tab.style.setProperty('--tab-color', boardColor(board));
     if (tabDrag?.active && tabDrag.id === board.id) tab.classList.add('dragging-source');
     tab.innerHTML = `
-      <button class="board-tab__share" title="${board.team ? 'Team board — click for members' : board.share ? 'Public (read-only) — click for share details' : 'Private — click to share'}" aria-label="${board.team ? 'Team board — members' : board.share ? 'Public board — share details' : 'Private board — share'}">${board.team ? ICON_TEAM : board.share ? ICON_ROCKET : ICON_LOCK}</button>
+      ${monco ? '' : `<button class="board-tab__share" title="${board.team ? 'Team board — click for members' : board.share ? 'Public (read-only) — click for share details' : 'Private — click to share'}" aria-label="${board.team ? 'Team board — members' : board.share ? 'Public board — share details' : 'Private board — share'}">${board.team ? ICON_TEAM : board.share ? ICON_ROCKET : ICON_LOCK}</button>`}
       <span class="board-tab__name">${esc(board.name)}</span>
-      ${boards.length > 1 ? `<button class="board-tab__delete" title="Delete board">✕</button>` : ''}
+      ${boards.length > 1 && !monco?.soLeitura ? `<button class="board-tab__delete" title="Delete board">✕</button>` : ''}
     `;
 
     // Click to switch
@@ -2529,7 +2544,7 @@ function renderTabs() {
     tab.addEventListener('pointerdown', e => onTabPointerDown(e, board, tab));
 
     // Lock / rocket: open the share dialog for THIS board
-    tab.querySelector('.board-tab__share').addEventListener('click', e => {
+    tab.querySelector('.board-tab__share')?.addEventListener('click', e => {
       e.stopPropagation();
       openShareModal(board.id);
     });
@@ -2578,6 +2593,7 @@ function onColorMenuOutside(e) { if (colorMenuEl && !colorMenuEl.contains(e.targ
 function onColorMenuKey(e) { if (e.key === 'Escape') { e.stopPropagation(); closeColorMenu(); } }
 
 function setBoardColor(boardId, color) {
+  if (boardsLocked()) return;
   const b = boards.find(b => b.id === boardId);
   if (!b) return;
   if (color && HEX_COLOR.test(color)) b.color = color; else delete b.color;   // no colour = back to automatic
@@ -2761,6 +2777,7 @@ function onTabPointerUp(e) {
 }
 
 function reorderBoard(id, toIndex) {
+  if (boardsLocked()) { renderTabs(); return; }
   const from = boards.findIndex(b => b.id === id);
   if (from < 0) return;
   const [moved] = boards.splice(from, 1);
@@ -2773,6 +2790,7 @@ function reorderBoard(id, toIndex) {
 }
 
 function startRename(tab, boardId, nameEl) {
+  if (boardsLocked()) return;
   const board = boards.find(b => b.id === boardId);
   if (!board) return;
   const input = document.createElement('input');
@@ -2825,6 +2843,7 @@ window.addEventListener('resize', () => {
 
 // ─── RENDER: BOARD ────────────────────────────────────────────────────────────
 function renderBoard() {
+  if (monco) renderMoncoInc();
   NimbleUI.sortable.cancel();   // the card being dragged is about to be replaced
   document.body.classList.toggle('board-readonly', !canEdit());
   const cards = currentCards();
@@ -3442,19 +3461,304 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+// ─── MONCO MODE: boot, session, project strip, increment ─────────────────────
+// The Casca holds the full session; this tab only gets an access token (in the #hash, kept in sessionStorage)
+// and goes back to the Casca (?ir=taskboards) for a new one when it is about to expire — never with unsaved edits.
+const UUID_RE   = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const MONCO_ROT = { 'gravado': 'Saved to project', 'por-gravar': 'Unsaved…', 'a-gravar': 'Saving…', 'conflito': 'Conflict', 'erro': 'Not saved' };
+const MONCO_SYNC = { 'gravado': 'synced', 'por-gravar': 'syncing', 'a-gravar': 'syncing', 'conflito': 'error', 'erro': 'error' };
+const TIPO_ROT  = { incremento: 'Increment', idear: 'Ideation', livre: 'Free board' };
+const TIPO_HINT = {
+  incremento: 'A board for one roadmap feature, with a goal and 1–2 weeks. Veredicto tests its hypotheses and decides: persevere, adjust or kill.',
+  idear: 'A board for discovery work (Double Diamond cards). Not an increment.',
+  livre: 'Any other board. Not an increment.'
+};
+
+function mk(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+function moncoUrlCasca() { return monco.casca + '/app#/p/' + encodeURIComponent(monco.id) + '/apps'; }
+
+const moncoSalvo = {};
+function moncoArmazem() {
+  try { const s = window.sessionStorage; s.setItem('mb-teste', '1'); s.removeItem('mb-teste'); return s; }
+  catch { return { getItem: k => (k in moncoSalvo ? moncoSalvo[k] : null), setItem: (k, v) => { moncoSalvo[k] = String(v); }, removeItem: k => { delete moncoSalvo[k]; } }; }
+}
+
+// The gate doubles as the "opening / can't open" screen: no Google buttons in monco mode
+function moncoGate(title, msg, withCasca) {
+  q('.auth-gate__title').textContent = title;
+  q('.auth-gate__sub').textContent = msg || '';
+  q('#gate-login-btn').hidden = true;
+  q('#gate-switch-btn').hidden = true;
+  setGateStatus('');
+  let a = q('#gate-casca');
+  if (!a) {
+    a = mk('a', 'login-btn login-btn--gate', 'Back to the Casca');
+    a.id = 'gate-casca';
+    q('#gate-status').before(a);
+  }
+  a.href = moncoUrlCasca();
+  a.hidden = !withCasca;
+  showAuthGate();
+}
+
+// One jump to the Casca per attempt: back without a session within 15 s → say so (no redirect loop)
+function moncoPedirSessao(motivo) {
+  const arm = monco.armazem, agora = Date.now(), ult = Number(arm.getItem('mb-ir') || 0);
+  if (agora - ult < 15000) return moncoGate('Can’t open the project', (motivo ? motivo + ' ' : '') + 'Couldn’t get the session from the Casca — open the project there and try again.', true);
+  arm.setItem('mb-ir', String(agora));
+  const tema = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  location.replace(monco.casca + '/app?ir=taskboards&projecto=' + encodeURIComponent(monco.id) + '&tema=' + tema);
+}
+
+// Renew before the access token expires, only when nothing is waiting to be saved
+let moncoVigia = null;
+function moncoVigiar() {
+  if (moncoVigia || !monco.supa.soAcesso()) return;
+  moncoVigia = setInterval(() => {
+    if (monco.supa.expiraEm() > 120000) return;
+    if (monco.store?.porGravar()) return;
+    moncoPedirSessao('');
+  }, 15000);
+}
+
+function moncoChanged() {
+  try { monco.armazem.setItem('tb-monco-board-' + monco.id, currentBoardId || ''); } catch {}
+  if (monco.store && !monco.soLeitura) monco.store.escrever(boards);
+}
+
+function moncoAdoptar(novo) {
+  boards = novo.length ? novo : [defaultBoard()];
+  if (!boards.find(b => b.id === currentBoardId)) currentBoardId = boards[0].id;
+  tabPage = Math.min(tabPage, Math.floor((boards.length - 1) / dynamicTabsPerPage));
+  renderTabs();
+  renderOwnerFilterChips();
+  renderBoard();
+}
+
+function renderMoncoEstado(e) {
+  if (!monco?.store) return;
+  e = e || monco.store.estado();
+  if (monco.soLeitura) setSyncStatus('', 'View only');
+  else setSyncStatus(MONCO_SYNC[e.fase], MONCO_ROT[e.fase] + (e.fase === 'gravado' && e.versao ? ` · v${e.versao}` : ''));
+  const b = q('#monco-aviso');
+  b.textContent = '';
+  const acoes = btns => { const d = mk('div', 'monco-banner__actions'); btns.forEach(x => d.appendChild(x)); return d; };
+  const botao = (texto, primario, fn) => { const x = mk('button', 'monco-banner__btn' + (primario ? ' monco-banner__btn--primary' : ''), texto); x.type = 'button'; x.addEventListener('click', fn); return x; };
+  if (e.conflito) {
+    const c = e.conflito, u = monco.supa.utilizador();
+    const quem = u && c.por === u.id ? 'You saved from another tab or browser' : `${c.nome || '…'} saved`;
+    b.appendChild(mk('p', null, `${quem} ${moncoHa(c.em)} (version ${c.versao}) after you opened the project. Your changes are not saved yet.`));
+    b.appendChild(acoes([
+      botao('Use their version', false, () => { moncoAdoptar(monco.store.usarDeles()); showToast(`Version ${monco.store.estado().versao} loaded`, 'info'); }),
+      botao('Save over it', true, () => monco.store.gravarPorCima())
+    ]));
+  } else if (e.erro) {
+    b.appendChild(mk('p', null, 'Couldn’t save to the project: ' + e.erro));
+    b.appendChild(acoes([botao('Try again', true, () => monco.store.gravarJa())]));
+  } else if (monco.soLeitura) {
+    b.appendChild(mk('p', null, e.acesso === 'leitor' ? 'View only: you are a reader in this project.' : 'View only: your access to this project doesn’t include Taskboards.'));
+  }
+  b.hidden = !b.firstChild;
+}
+
+function moncoHa(iso) {
+  const t = Date.parse(iso);
+  if (isNaN(t)) return '';
+  const min = Math.round((Date.now() - t) / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  if (min < 60 * 24) return `${Math.round(min / 60)} h ago`;
+  return 'on ' + new Date(t).toLocaleDateString();
+}
+
+function moncoData(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+// The strip under the top bar: type of the current board, its goal, dates and roadmap feature
+function renderMoncoInc() {
+  const box = q('#monco-inc');
+  if (!box) return;
+  box.textContent = '';
+  const b = currentBoard();
+  if (!b || !monco.store) return;
+  const tipo = b.tipo || 'livre';
+  box.appendChild(mk('span', 'chip ' + (tipo === 'incremento' ? 'chip--info' : 'chip--muted'), TIPO_ROT[tipo]));
+  if (tipo === 'incremento') {
+    if (b.objectivo) box.appendChild(mk('span', 'monco-strip__goal', b.objectivo));
+    const datas = [b.inicio, b.fim].filter(Boolean).map(moncoData).join(' → ');
+    if (datas) box.appendChild(mk('span', 'monco-strip__dates', datas));
+    if (b.feature) {
+      const f = monco.store.features().find(x => x.id === b.feature);
+      box.appendChild(mk('span', 'monco-strip__feat' + (f ? '' : ' monco-strip__feat--lost'), f ? '◆ ' + f.title : '◆ lost link to the roadmap'));
+    }
+  }
+  if (!monco.soLeitura) {
+    const btn = mk('button', 'monco-strip__edit', tipo === 'incremento' ? 'Edit' : tipo === 'livre' ? 'Make it an increment' : 'Change type');
+    btn.type = 'button';
+    btn.addEventListener('click', openIncModal);
+    box.appendChild(btn);
+  }
+}
+
+// ── increment dialog ──
+let incTipo = 'incremento';
+const isoDia = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+function paintIncTipo() {
+  q('#inc-tipo').querySelectorAll('[data-tipo]').forEach(x => x.classList.toggle('active', x.dataset.tipo === incTipo));
+  document.querySelectorAll('#inc-modal [data-so-inc]').forEach(x => { x.hidden = incTipo !== 'incremento'; });
+  q('#inc-tipo-hint').textContent = TIPO_HINT[incTipo];
+  if (incTipo === 'incremento' && !q('#inc-inicio').value && !q('#inc-fim').value) {
+    const hoje = new Date(), fim = new Date();
+    fim.setDate(hoje.getDate() + 13);   // two weeks by default
+    q('#inc-inicio').value = isoDia(hoje);
+    q('#inc-fim').value = isoDia(fim);
+  }
+}
+
+function openIncModal() {
+  if (boardsLocked()) return;
+  const b = currentBoard();
+  incTipo = b.tipo && b.tipo !== 'livre' ? b.tipo : 'incremento';
+  q('#inc-objectivo').value = b.objectivo || '';
+  q('#inc-inicio').value = b.inicio || '';
+  q('#inc-fim').value = b.fim || '';
+  q('#inc-erro').textContent = '';
+  const sel = q('#inc-feature');
+  sel.textContent = '';
+  const feats = monco.store.features();
+  sel.appendChild(new Option(feats.length ? '— none —' : '— no features in the project roadmap yet —', ''));
+  const COL = { now: 'Now', next: 'Next', later: 'Later', shipped: 'Shipped' };
+  feats.forEach(f => sel.appendChild(new Option(`${f.title} · ${COL[f.coluna]}`, f.id)));
+  if (b.feature && !feats.some(f => f.id === b.feature)) sel.appendChild(new Option('Lost link (feature no longer in the roadmap)', b.feature));
+  sel.value = b.feature || '';
+  paintIncTipo();
+  NimbleUI.dialog.open(q('#inc-overlay'));
+}
+
+function saveIncModal() {
+  const b = currentBoard();
+  if (!b || boardsLocked()) return;
+  const erro = q('#inc-erro');
+  const objectivo = q('#inc-objectivo').value.trim();
+  const inicio = q('#inc-inicio').value, fim = q('#inc-fim').value;
+  if (incTipo === 'incremento') {
+    if (!objectivo) { erro.textContent = 'An increment needs a goal.'; q('#inc-objectivo').focus(); return; }
+    if (inicio && fim && fim < inicio) { erro.textContent = 'The end can’t be before the start.'; return; }
+  }
+  b.tipo = incTipo;
+  ['objectivo', 'inicio', 'fim', 'feature'].forEach(k => delete b[k]);
+  if (incTipo === 'incremento') {
+    b.objectivo = objectivo.slice(0, 300);
+    if (inicio) b.inicio = inicio;
+    if (fim) b.fim = fim;
+    if (q('#inc-feature').value) b.feature = q('#inc-feature').value;
+  }
+  onDataChanged();
+  renderBoard();
+  NimbleUI.dialog.close(q('#inc-overlay'));
+  showToast(incTipo === 'incremento' ? 'Increment saved — Veredicto can link hypotheses to it' : `Board type: ${TIPO_ROT[incTipo]}`, 'success');
+}
+
+q('#inc-tipo').addEventListener('click', e => {
+  const t = e.target.closest('[data-tipo]');
+  if (t) { incTipo = t.dataset.tipo; q('#inc-erro').textContent = ''; paintIncTipo(); }
+});
+q('#inc-submit').addEventListener('click', saveIncModal);
+q('#inc-objectivo').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveIncModal(); } });
+
+// The account pill shows the monco account; its menu keeps reports and the standalone export
+function moncoPill() {
+  const u = monco.supa.utilizador();
+  q('#user-pill').classList.remove('hidden');
+  q('#user-avatar').hidden = true;
+  q('#user-name').textContent = (u?.email || '').split('@')[0] || 'monco';
+  q('#user-email-menu').textContent = (u?.email || '') + ' · ' + monco.nome;
+  q('#import-btn').hidden = true;
+  q('#export-btn').textContent = 'Export for standalone Taskboards (.json)';
+  q('#logout-btn').textContent = 'Back to the Casca';
+}
+
+function moncoAbrir() {
+  const s = TBMonco.store(monco.supa, monco.id);
+  s.abrir().then(info => {
+    monco.store = s;
+    monco.nome = info.nome;
+    monco.soLeitura = !info.podeEscrever;
+    boards = s.ler();
+    if (!boards.length) boards = [defaultBoard()];   // shown, saved only once something is edited
+    let cur = null;
+    try { cur = monco.armazem.getItem('tb-monco-board-' + monco.id); } catch {}
+    currentBoardId = boards.find(b => b.id === cur) ? cur : boards[0].id;
+    tabPage = 0;
+    q('#monco-strip').hidden = false;
+    q('#monco-nome').textContent = info.nome;
+    MoncoBarra.montar(q('#mb'), { atual: 'taskboards', cascaUrl: monco.casca, projecto: monco.id });
+    moncoPill();
+    document.title = info.nome + ' · Taskboards';
+    s.aoEstado(renderMoncoEstado);
+    s.aoMudar((novo, i) => { moncoAdoptar(novo); if (i?.nome) showToast(`Version ${i.versao} loaded — saved by ${i.nome}`, 'info'); });
+    hideAuthGate();
+    renderTabs();
+    renderOwnerFilterChips();
+    renderBoard();
+    renderMoncoEstado();
+    moncoVigiar();
+  }, e => {
+    if (e && e.status === 401) return moncoPedirSessao('The session expired.');
+    moncoGate('Can’t open the project', e?.message || 'unknown error', true);
+  });
+}
+
+function iniciarMonco() {
+  const cfg = (window.TASKBOARDS_CONFIG || {}).MONCO || {};
+  monco = { supa: null, store: null, id: String(MONCO_PROJECTO).toLowerCase(), casca: String(cfg.cascaUrl || 'https://nimble.monco.io').replace(/\/+$/, ''), nome: '', soLeitura: true, armazem: moncoArmazem() };
+  document.body.classList.add('monco');
+  boards = [defaultBoard()];
+  currentBoardId = boards[0].id;
+  moncoGate('Opening the project…', '', false);
+  if (!UUID_RE.test(monco.id)) return moncoGate('Can’t open the project', 'The address doesn’t carry a valid project.', true);
+  if (!cfg.supabaseUrl || !window.Supa || !window.TBMonco) return moncoGate('Can’t open the project', 'The monco configuration is missing.', true);
+  monco.supa = Supa.criar({ url: cfg.supabaseUrl, key: cfg.supabaseKey, storage: monco.armazem });
+  const tema = monco.supa.lerTema(location.hash);
+  if (tema) NimbleTheme.set(tema);   // follows the Casca's theme
+  const limparHash = () => history.replaceState(null, '', location.pathname + location.search);
+  const temHash = !!monco.supa.lerHash(location.hash);
+  const passo = temHash ? monco.supa.entrarComHash(location.hash).then(() => { monco.armazem.removeItem('mb-ir'); limparHash(); }) : Promise.resolve();
+  passo.then(() => {
+    if (!monco.supa.utilizador()) return moncoPedirSessao('');
+    moncoAbrir();
+  }, e => { limparHash(); moncoGate('Can’t open the project', 'The session from the Casca failed: ' + e.message, true); });
+  window.addEventListener('beforeunload', ev => {
+    if (monco.store?.porGravar()) { monco.store.gravarJa(); ev.preventDefault(); ev.returnValue = ''; }
+  });
+}
+
 // ─── INIT ────────────────────────────────────────────────────────────────────
 initTheme();
 createSkeletonLoader();
 selectedOwners = loadSelectedOwners(); // Load saved filter preferences
-captureTeamInvite();                   // ?team=<fileId> from an invitation email: remembered until sign-in is done
-boards = loadFromLocal();
-currentBoardId = localStorage.getItem(LS_CURRENT) || boards[0]?.id;
-if (!boards.find(b=>b.id===currentBoardId)) currentBoardId = boards[0]?.id;
+if (MONCO_PROJECTO) {
+  iniciarMonco();                      // project boards: no Google, no Drive, no localStorage boards
+} else {
+  captureTeamInvite();                 // ?team=<fileId> from an invitation email: remembered until sign-in is done
+  boards = loadFromLocal();
+  currentBoardId = localStorage.getItem(LS_CURRENT) || boards[0]?.id;
+  if (!boards.find(b=>b.id===currentBoardId)) currentBoardId = boards[0]?.id;
 
-renderTabs();
-renderOwnerFilterChips();
-renderBoard();
-initGSI();
+  renderTabs();
+  renderOwnerFilterChips();
+  renderBoard();
+  initGSI();
+}
 
 // ─── PWA INSTALL BUTTON ──────────────────────────────────────────────────────
 (function initInstallBtn() {

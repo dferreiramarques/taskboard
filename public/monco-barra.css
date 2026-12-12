@@ -1,0 +1,59 @@
+/* Copiado de nimble/app/monco-barra.css em 2026-12-12 — sem pacote partilhado nem build.
+ * Ao mudar o original, copiar de novo (e o JS). */
+/* monco-barra.css — a barra de apps como separadores: [Casca] | [D] [R] [T] [V] (ver js/monco-barra.js).
+ * Origem: nimble/app/monco-barra.css; cada app tem uma cópia.
+ * Claro/escuro só trocam cores: tudo o que não é cor está definido uma vez, fora dos blocos [data-theme]. */
+
+.mb { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.mb__item {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 34px; padding: 2px; border-radius: 10px;
+  border: 1px solid transparent; text-decoration: none;
+  color: var(--mb-texto); font-weight: 700; font-size: 15px; line-height: 1;
+  transition: background-color .12s ease, border-color .12s ease, opacity .12s ease;
+}
+a.mb__item:hover { background: var(--mb-hover); }
+a.mb__item:focus-visible { outline: 2px solid var(--mb-foco); outline-offset: 2px; }
+.mb__item[aria-current="page"] { padding-right: 10px; }
+.mb__item.is-off { opacity: .4; cursor: default; }
+.mb__ico {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 28px; height: 28px; border-radius: 8px;
+  background: var(--mb-cor); color: var(--mb-tinta);
+}
+.mb__svg { width: 18px; height: 18px; }
+.mb__nome { white-space: nowrap; }
+.mb__sep { width: 1px; height: 20px; margin: 0 6px; background: var(--mb-borda); flex: none; }
+
+.mb__item[data-cor="orange"] { --mb-cor: var(--mb-laranja); --mb-tinta: var(--mb-laranja-tinta); }
+.mb__item[data-cor="indigo"] { --mb-cor: var(--mb-indigo); --mb-tinta: var(--mb-indigo-tinta); }
+.mb__item[data-cor="emerald"] { --mb-cor: var(--mb-emerald); --mb-tinta: var(--mb-emerald-tinta); }
+.mb__item[data-cor="rose"] { --mb-cor: var(--mb-rose); --mb-tinta: var(--mb-rose-tinta); }
+.mb__item[data-cor="amber"] { --mb-cor: var(--mb-amber); --mb-tinta: var(--mb-amber-tinta); }
+
+/* telemóvel: só os ícones (o nome do separador aberto sai) e tudo mais junto, para caber no cabeçalho */
+@media (max-width: 520px) {
+  .mb { gap: 2px; }
+  .mb__item { gap: 0; padding: 1px; min-height: 30px; }
+  .mb__item[aria-current="page"] { padding-right: 1px; }
+  .mb__ico { width: 26px; height: 26px; }
+  .mb__nome { display: none; }
+  .mb__sep { display: none; }
+}
+
+[data-theme="light"] {
+  --mb-texto: #18181b; --mb-hover: #f4f4f5; --mb-borda: #d4d4d8; --mb-foco: #18181b;
+  --mb-laranja: #ea580c; --mb-laranja-tinta: #ffffff;
+  --mb-indigo: #3347d4; --mb-indigo-tinta: #ffffff;
+  --mb-emerald: #10b981; --mb-emerald-tinta: #052e22;
+  --mb-rose: #e52b50; --mb-rose-tinta: #ffffff;
+  --mb-amber: #d9a21b; --mb-amber-tinta: #2a1d00;
+}
+[data-theme="dark"] {
+  --mb-texto: #fafafa; --mb-hover: #1f1f23; --mb-borda: #3f3f46; --mb-foco: #fafafa;
+  --mb-laranja: #fb923c; --mb-laranja-tinta: #2a1205;
+  --mb-indigo: #8b98ff; --mb-indigo-tinta: #11131a;
+  --mb-emerald: #34d399; --mb-emerald-tinta: #052e22;
+  --mb-rose: #f0506e; --mb-rose-tinta: #0e0e16;
+  --mb-amber: #f0bf3c; --mb-amber-tinta: #2a1d00;
+}

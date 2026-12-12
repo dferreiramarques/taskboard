@@ -135,6 +135,18 @@ Not included yet: seats, billing and per-team admin; the Teams plan on the landi
 
 ---
 
+## monco projects (`app.html?projecto=<uuid>`)
+
+Inside monco, the **Casca** (`nimble.monco.io`) groups the apps of an integrated project. Opened from there, Taskboards works on the project's `taskboards` slice in the monco Supabase instead of Google Drive (no Google sign-in, no Drive, no sharing or team boards in that mode):
+
+- **Session from the Casca:** the Casca hands over an access token in the `#hash` (kept in `sessionStorage`); near expiry the app goes back to the Casca (`?ir=taskboards`) for a new one. No refresh token ever reaches Taskboards.
+- **Increments:** a board can be an **Increment** (goal, start, end, roadmap feature), **Ideation** or **Free** — the strip under the top bar shows it, *Edit* changes it. Veredicto lists the project's increments to link hypotheses to them.
+- **Saving:** `gravar_fatia` with the version read; if someone saved in between, a banner offers *Use their version* or *Save over it* — never silently. Readers (or editors without Taskboards access) see everything read-only.
+- **Exports** keep the increment fields, so a project's boards open in standalone Taskboards with their links intact.
+- Code: `monco.js` (slice cleaning + store, no DOM, tested with `npm test`), `supa.js` and `monco-barra.js/.css` (copies from `nimble/app`). Config: `MONCO` in `config.js` (on localhost it points to the fake Supabase on 54399 and the Casca on 5182).
+
+---
+
 ## Roadmap (shown from Roadmaps)
 
 The roadmap of each product is **edited in the separate Roadmaps app** (its own repository, hosted on Railway). Taskboards only *shows* it:
@@ -212,9 +224,13 @@ taskboards/
 │   ├── sw.js           # Service worker — cache versioning, offline support
 │   ├── manifest.json   # PWA manifest — icons, display mode, theme colour
 │   ├── share-core.js   # Passphrase + AES-GCM encryption for shared boards
+│   ├── monco.js        # monco projects: slice cleaning + Supabase store (no DOM)
+│   ├── supa.js         # minimal Supabase client (copy from nimble/app)
+│   ├── monco-barra.js/.css # the monco app bar (copy from nimble/app)
 │   ├── roadmap.html    # Redirect to the roadmap page on Roadmaps
 │   ├── view.html/.js/.css  # Read-only viewer for a shared board
 │   └── config.js       # Google Client ID (not secret, safe to commit)
+├── test/               # node --test (monco.js)
 ├── auth.js             # Optional session server: refresh-token cookie, /auth/*
 ├── .env.example        # Session-server settings
 └── server.js           # Express: static files + /auth

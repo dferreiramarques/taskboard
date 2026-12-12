@@ -10,6 +10,7 @@ app.set('trust proxy', 1);   // behind Render's proxy: real client IP + https
 app.use('/auth', auth.router);
 
 app.use(express.static(path.join(__dirname, 'public'), {
+  extensions: ['html'],   // /app → app.html (as on GitHub Pages; the Casca opens /app?projecto=…)
   setHeaders: (res, filePath) => {
     if (filePath.endsWith('sw.js')) {
       res.setHeader('Service-Worker-Allowed', '/');
