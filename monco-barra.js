@@ -1,4 +1,4 @@
-/* Copiado de nimble/app/js/monco-barra.js em 2026-12-12 — sem pacote partilhado nem build.
+/* Copiado de nimble/app/js/monco-barra.js em 2026-12-14 — sem pacote partilhado nem build.
  * Ao mudar o original, copiar de novo (e o CSS). */
 'use strict';
 /* monco-barra.js — a barra de apps dos projectos integrados, como separadores: [Casca] | [D] [R] [T] [V].
@@ -27,7 +27,7 @@
 
   /* a sequência do método: Idear, Priorizar, Construir, Validar. `cor` é o acento do kit nimbleUI. */
   var APPS = [
-    { id: 'diagramico', nome: 'Diagramico', etapa: '1 · Idear', cor: 'indigo', monco: false },
+    { id: 'diagramico', nome: 'Diagramico', etapa: '1 · Idear', cor: 'indigo', monco: true },
     { id: 'roadmaps', nome: 'Roadmaps', etapa: '2 · Priorizar', cor: 'emerald', monco: true },
     { id: 'taskboards', nome: 'Taskboards', etapa: '3 · Construir', cor: 'rose', monco: true },
     { id: 'veredicto', nome: 'Veredicto', etapa: '4 · Validar', cor: 'amber', monco: true }
